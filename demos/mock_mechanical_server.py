@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import json
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SUPPORTED_COMMANDS = {"home", "stop", "look_front", "look_left", "look_right", "look_up", "look_down", "move_to_landmark"}
+
+
+def success_response(request_id: str, message: str, data: dict) -> dict:
+    return {"request_id": request_id, "status": "success", "message": message, "data": data}
+
+
+def failed_response(request_id: str, code: str, message: str, data: dict | None = None) -> dict:
+    return {
+        "request_id": request_id,
+        "status": "failed",
+        "message": message,
+        "data": data or {},
+        "error": {"code": code, "message": message, "details": {}},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        if self.path != "/commands":
+            self._write_json(HTTPStatus.NOT_FOUND, failed_response("unknown", "invalid_request", "unknown path"))
+            return
+        payload = self._read_json()
+        request_id = payload.get("request_id", "unknown")
+        cmd = payload.get("cmd")
+        params = payload.get("params", {})
+        if cmd not in SUPPORTED_COMMANDS:
+            self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "tool_not_supported", f"unsupported cmd: {cmd}"))
+            return
+        if cmd == "move_to_landmark":
+            landmark = params.get("landmark")
+            if not isinstance(landmark, dict):
+                self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "invalid_request", "landmark is required"))
+                return
+            self._write_json(
+                HTTPStatus.OK,
+                success_response(
+                    request_id,
+                    "moved to landmark",
+                    {
+                        "point_base": [0.31, -0.08, 0.22],
+                        "joint_angles": [5, 28, 42, 0, 12, 0],
+                    },
+                ),
+            )
+            return
+        self._write_json(HTTPStatus.OK, success_response(request_id, f"{cmd} completed", {}))
+
+    def log_message(self, format: str, *args) -> None:
+        return
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length).decode("utf-8") if length else "{}"
+        return json.loads(body)
+
+    def _write_json(self, status: HTTPStatus, payload: dict) -> None:
+        encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("127.0.0.1", 18082), Handler)
+    print("mock mechanical server listening on http://127.0.0.1:18082")
+    server.serve_forever()
