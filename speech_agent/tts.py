@@ -16,6 +16,7 @@ except Exception:  # pragma: no cover - optional dependency
 @dataclass(slots=True)
 class TTSConfig:
     enabled: bool = True
+    backend: str = "pyttsx3"
     rate: int = 180
     volume: float = 1.0
     voice_name: str | None = None
@@ -25,23 +26,31 @@ class TTSService:
     def __init__(self, config: TTSConfig):
         self.config = config
         self._engine = None
-        if config.enabled and pyttsx3 is not None:
-            self._engine = pyttsx3.init()
-            self._engine.setProperty("rate", config.rate)
-            self._engine.setProperty("volume", config.volume)
-            if config.voice_name:
-                self._set_voice(config.voice_name)
-        elif config.enabled:
+        if not config.enabled:
+            logger.info("TTS is disabled")
+            return
+        if config.backend != "pyttsx3":
+            logger.warning("Unsupported TTS backend '%s', falling back to pyttsx3", config.backend)
+        if pyttsx3 is None:
             logger.warning("pyttsx3 is not available; TTS will log text only")
+            return
+        self._engine = pyttsx3.init()
+        self._engine.setProperty("rate", config.rate)
+        self._engine.setProperty("volume", config.volume)
+        if config.voice_name:
+            self._set_voice(config.voice_name)
 
     def _set_voice(self, voice_name: str) -> None:
         if self._engine is None:
             return
+        normalized = voice_name.lower()
         for voice in self._engine.getProperty("voices"):
-            if voice_name.lower() in getattr(voice, "name", "").lower():
+            haystacks = [getattr(voice, "name", ""), getattr(voice, "id", "")]
+            if any(normalized in str(item).lower() for item in haystacks):
                 self._engine.setProperty("voice", voice.id)
+                logger.info("Selected TTS voice: %s", voice.id)
                 return
-        logger.warning("Requested TTS voice '%s' not found", voice_name)
+        logger.warning("Requested TTS voice '%s' not found; using system default", voice_name)
 
     def speak(self, text: str, trace_id: str) -> TTSResult:
         if not text:

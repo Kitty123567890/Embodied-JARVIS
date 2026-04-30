@@ -12,6 +12,12 @@ Action layers:
 - `robot.*`: high-level tasks orchestrated by `main_agent`
 - v1 high-level task: `robot.touch_target`
 
+## Speech Stack
+- Wakeup: manual wakeup for now
+- ASR: local microphone + FunASR `paraformer-zh-streaming`
+- TTS: local `pyttsx3`
+- LLM: Gemini API with structured JSON decisions
+
 ## HTTP Contracts
 ### Vision
 `GET /context?request_id=<uuid>`
@@ -62,35 +68,62 @@ Unified failure payload:
 ```
 
 ## Startup
-1. Start mock vision server:
+1. Create a local config from the example:
 ```bash
-python demos/mock_vision_server.py
+cp config/config.example.yaml config/app.yaml
 ```
 
-2. Start mock mechanical server:
+2. Export the Gemini key:
 ```bash
-python demos/mock_mechanical_server.py
+export GEMINI_API_KEY=your_key
 ```
 
-3. Start the main agent:
+3. Start mock vision server:
 ```bash
-python -m main_agent.app --config config/app.yaml
+python3 demos/mock_vision_server.py
+```
+
+4. Start mock mechanical server:
+```bash
+python3 demos/mock_mechanical_server.py
+```
+
+5. Start the main agent:
+```bash
+python3 -m main_agent.app --config config/app.yaml
 ```
 
 ## Configuration
-Default `config/app.yaml` is development-friendly:
+Tracked example config:
+- `config/config.example.yaml`
+
+Ignored local config:
+- `config/app.yaml`
+- `config/*.local.yaml`
+
+Default assumptions:
 - manual wakeup
-- stdin-based ASR input
+- microphone ASR with local FunASR model
 - local `pyttsx3` TTS
-- mock LLM decision module
+- Gemini API for decision making
 - mock HTTP endpoints on `127.0.0.1:18081` and `127.0.0.1:18082`
 
-To use DeepSeek, change:
-```yaml
-llm:
-  provider: deepseek
+ASR model path:
+- `/mnt/f/embodied_AI/Embodied-JARVIS/models/paraformer-zh-streaming`
+
+Gemini key loading order:
+1. `llm.api_key` in local config
+2. `GEMINI_API_KEY` environment variable
+
+Recommended approach: keep `llm.api_key` empty and use `GEMINI_API_KEY`.
+
+## Dependencies
+Install:
+```bash
+pip install -r requirements.txt
 ```
-And export `DEEPSEEK_API_KEY`.
+
+If `pyttsx3` cannot speak Chinese on your machine, verify that your OS has a Chinese voice installed.
 
 ## Example Commands
 - `回到初始位置`
@@ -100,5 +133,5 @@ And export `DEEPSEEK_API_KEY`.
 
 ## Tests
 ```bash
-python -m unittest discover -s tests
+python3 -m unittest discover -s tests
 ```

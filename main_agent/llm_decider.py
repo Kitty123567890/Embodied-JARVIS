@@ -6,7 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 from typing import Any
-from urllib import request
+from urllib import parse, request
 
 from main_agent.errors import DecisionValidationError, HttpServiceError
 
@@ -47,46 +47,73 @@ class LLMDecider:
         provider = self.config.get("provider", "mock")
         if provider == "mock":
             return self._mock_decide(user_text)
-        if provider == "deepseek":
-            raw = self._call_deepseek(user_text, vision_context, history)
+        if provider == "gemini":
+            raw = self._call_gemini(user_text, vision_context, history)
             return self._validate_decision(raw)
         raise DecisionValidationError("tool_not_supported", f"Unsupported LLM provider: {provider}")
 
-    def _call_deepseek(self, user_text: str, vision_context: dict[str, Any], history: list[dict[str, Any]]) -> dict[str, Any]:
-        api_key = self.config.get("api_key") or os.getenv(self.config.get("api_key_env", "DEEPSEEK_API_KEY"), "")
+    def _call_gemini(self, user_text: str, vision_context: dict[str, Any], history: list[dict[str, Any]]) -> dict[str, Any]:
+        api_key = self.config.get("api_key") or os.getenv(self.config.get("api_key_env", "GEMINI_API_KEY"), "")
         if not api_key:
-            raise HttpServiceError("service_unavailable", "DeepSeek API key is missing", {})
+            raise HttpServiceError("service_unavailable", "Gemini API key is missing", {})
+
+        base_url = self.config.get("base_url", "https://generativelanguage.googleapis.com/v1beta/models")
+        model = self.config.get("model", "gemini-2.0-flash")
+        endpoint = f"{base_url.rstrip('/')}/{model}:generateContent?key={parse.quote(api_key)}"
+
+        contents: list[dict[str, Any]] = []
+        for item in history:
+            role = "model" if item.get("role") == "assistant" else "user"
+            contents.append({"role": role, "parts": [{"text": item.get("content", "")}]})
+        contents.append(
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            f"Vision context: {json.dumps(vision_context, ensure_ascii=False)}\n"
+                            f"User request: {user_text}\n"
+                            "Return a JSON object with keys reply_text and tool_calls only."
+                        )
+                    }
+                ],
+            }
+        )
+
         body = {
-            "model": self.config.get("model", "deepseek-chat"),
-            "temperature": self.config.get("temperature", 0.1),
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": self.prompts["system_prompt"]},
-                {"role": "system", "content": self.prompts["tool_prompt"]},
-                {"role": "system", "content": f"Vision context: {json.dumps(vision_context, ensure_ascii=False)}"},
-                *history,
-                {"role": "user", "content": user_text},
-            ],
-        }
-        req = request.Request(
-            url=self.config.get("base_url", "https://api.deepseek.com/chat/completions"),
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}",
+            "systemInstruction": {
+                "parts": [
+                    {
+                        "text": f"{self.prompts['system_prompt']}\n\n{self.prompts['tool_prompt']}"
+                    }
+                ]
             },
+            "contents": contents,
+            "generationConfig": {
+                "temperature": self.config.get("temperature", 0.1),
+                "responseMimeType": "application/json",
+            },
+        }
+
+        req = request.Request(
+            url=endpoint,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
             method="POST",
         )
         try:
             with request.urlopen(req, timeout=self.config.get("timeout", 20)) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
-            raise HttpServiceError("service_unavailable", str(exc), {"provider": "deepseek"})
+            raise HttpServiceError("service_unavailable", str(exc), {"provider": "gemini"})
+
         try:
-            content = payload["choices"][0]["message"]["content"]
+            candidate = payload["candidates"][0]
+            parts = candidate["content"]["parts"]
+            content = "".join(part.get("text", "") for part in parts)
             return json.loads(content)
         except Exception as exc:
-            raise DecisionValidationError("llm_output_invalid", f"Failed to parse LLM JSON: {exc}", payload)
+            raise DecisionValidationError("llm_output_invalid", f"Failed to parse Gemini JSON: {exc}", payload)
 
     def _mock_decide(self, user_text: str) -> DecisionResult:
         text = user_text.strip()
