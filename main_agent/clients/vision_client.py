@@ -16,8 +16,31 @@ class VisionClient:
         self._ensure_success(payload)
         return payload["data"]
 
-    def locate_landmark(self, request_id: str, target: str) -> dict[str, Any]:
-        payload = self.http.post("/landmark/locate", {"request_id": request_id, "target": target})
+    def scan_start(self, request_id: str) -> dict[str, Any]:
+        payload = self.http.post("/scan/start", {"request_id": request_id})
+        self._ensure_success(payload)
+        return payload["data"]
+
+    def scan_capture(self, request_id: str, scan_session_id: str, pose_label: str, robot_state: dict[str, Any]) -> dict[str, Any]:
+        payload = self.http.post(
+            "/scan/capture",
+            {
+                "request_id": request_id,
+                "scan_session_id": scan_session_id,
+                "pose_label": pose_label,
+                "robot_state": robot_state,
+            },
+        )
+        self._ensure_success(payload)
+        return payload["data"]
+
+    def scan_finalize(self, request_id: str, scan_session_id: str) -> dict[str, Any]:
+        payload = self.http.post("/scan/finalize", {"request_id": request_id, "scan_session_id": scan_session_id})
+        self._ensure_success(payload)
+        return payload["data"]
+
+    def locate_landmark(self, request_id: str, target: str, scan_session_id: str) -> dict[str, Any]:
+        payload = self.http.post("/landmark/locate", {"request_id": request_id, "target": target, "scan_session_id": scan_session_id})
         self._ensure_success(payload)
         return payload["data"]
 

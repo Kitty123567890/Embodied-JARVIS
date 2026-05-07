@@ -38,7 +38,12 @@ def build_router(config_path: str) -> MainRouter:
     vision_client = VisionClient(vision_http)
     mechanical_client = MechanicalClient(mech_http)
     llm_decider = LLMDecider(config=config.get("llm", {}), prompts=prompts)
-    tool_executor = ToolExecutor(vision_client, mechanical_client, default_speed=config.get("robot", {}).get("touch_speed", 0.2))
+    tool_executor = ToolExecutor(
+        vision_client,
+        mechanical_client,
+        default_speed=config.get("robot", {}).get("touch_speed", 0.2),
+        scan_pose_sequence=config.get("vision_agent", {}).get("scan_pose_sequence", ["look_left", "look_front", "look_right", "look_up"]),
+    )
 
     deps = RouterDependencies(
         wakeup_service=wakeup_service,

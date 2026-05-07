@@ -4,7 +4,16 @@ import json
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-SUPPORTED_COMMANDS = {"home", "stop", "look_front", "look_left", "look_right", "look_up", "look_down", "move_to_landmark"}
+POSES = {
+    "home": [0, 20, 35, 0, 15, 0],
+    "look_front": [0, 25, 35, 0, 10, 0],
+    "look_left": [-20, 25, 35, 0, 10, 0],
+    "look_right": [20, 25, 35, 0, 10, 0],
+    "look_up": [0, 15, 30, 0, 20, 0],
+    "look_down": [0, 35, 40, 0, 0, 0],
+}
+STATE = {"robot_state": "idle", "joint_angles": POSES["home"]}
+SUPPORTED_COMMANDS = {"get_status", "home", "stop", "look_front", "look_left", "look_right", "look_up", "look_down", "move_to_landmark"}
 
 
 def success_response(request_id: str, message: str, data: dict) -> dict:
@@ -33,11 +42,19 @@ class Handler(BaseHTTPRequestHandler):
         if cmd not in SUPPORTED_COMMANDS:
             self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "tool_not_supported", f"unsupported cmd: {cmd}"))
             return
+        if cmd == "get_status":
+            self._write_json(HTTPStatus.OK, success_response(request_id, "status returned", dict(STATE)))
+            return
+        if cmd == "stop":
+            STATE["robot_state"] = "stopped"
+            self._write_json(HTTPStatus.OK, success_response(request_id, "stop completed", {}))
+            return
         if cmd == "move_to_landmark":
             landmark = params.get("landmark")
             if not isinstance(landmark, dict):
                 self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "invalid_request", "landmark is required"))
                 return
+            STATE["robot_state"] = "idle"
             self._write_json(
                 HTTPStatus.OK,
                 success_response(
@@ -50,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
                 ),
             )
             return
+        STATE["robot_state"] = "idle"
+        STATE["joint_angles"] = POSES.get(cmd, STATE["joint_angles"])
         self._write_json(HTTPStatus.OK, success_response(request_id, f"{cmd} completed", {}))
 
     def log_message(self, format: str, *args) -> None:

@@ -3,3 +3,5 @@ __pycache__/
 /config/app.yaml
 /config/*.local.yaml
 /models/
+/vision_agent/data/scans/
+/vision_agent/assets/models/

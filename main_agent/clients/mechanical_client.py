@@ -21,3 +21,7 @@ class MechanicalClient:
                 payload,
             )
         return payload
+
+    def get_status(self, request_id: str) -> dict[str, Any]:
+        payload = self.command(request_id, "get_status", {})
+        return payload.get("data", {})

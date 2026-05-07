@@ -1,10 +1,8 @@
 prompts_file: config/prompts.yaml
-
 wakeup:
   mode: manual
   keyword: jarvis
   prompt: Press Enter to wake JARVIS
-
 asr:
   mode: funasr_mic
   prompt: You
@@ -16,32 +14,32 @@ asr:
   min_speech_sec: 0.4
   max_record_sec: 10.0
   pre_speech_buffer_sec: 0.6
-  input_device:
+  input_device: null
   device: cpu
-
 tts:
   enabled: true
   backend: pyttsx3
   rate: 180
   volume: 1.0
   voice_name: chinese
-
 vision_agent:
   base_url: http://127.0.0.1:18081
   timeout: 5.0
-
+  scan_pose_sequence:
+  - look_left
+  - look_front
+  - look_right
+  - look_up
 mechanical_agent:
   base_url: http://127.0.0.1:18082
   timeout: 5.0
-
 robot:
   touch_speed: 0.2
-
 llm:
-  provider: gemini
-  base_url: https://generativelanguage.googleapis.com/v1beta/models
-  model: gemini-2.0-flash
-  api_key: ""
-  api_key_env: GEMINI_API_KEY
+  provider: zhipuai
+  base_url: https://open.bigmodel.cn/api/paas/v4/chat/completions
+  model: glm-4.7-flash
+  api_key: ''
+  api_key_env: ZHIPUAI_API_KEY
   temperature: 0.1
   timeout: 20

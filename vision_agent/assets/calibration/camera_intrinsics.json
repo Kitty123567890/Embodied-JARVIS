@@ -1,0 +1,37 @@
+{
+  "model": "opencv_pinhole",
+  "camera_matrix": [
+    [
+      989.1395142461876,
+      0.0,
+      237.71290620512633
+    ],
+    [
+      0.0,
+      983.772577845362,
+      276.86712044265244
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "dist_coeffs": [
+    0.22987654067575772,
+    -2.3423202713736315,
+    0.013102718728741832,
+    -0.02519207316848337,
+    23.51576847463567
+  ],
+  "image_width": 540,
+  "image_height": 540,
+  "rms_reprojection_error": 0.9346329360443328,
+  "board": {
+    "type": "chessboard",
+    "inner_corners_cols": 9,
+    "inner_corners_rows": 6,
+    "square_size_m": 0.01688
+  },
+  "capture_count": 24
+}

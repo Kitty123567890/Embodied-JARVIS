@@ -10,6 +10,8 @@ TARGETS = {
     "苹果": {"type": "camera_point", "position": [0.18, 0.05, 0.35]},
     "人": {"type": "camera_point", "position": [0.30, 0.00, 0.90]},
 }
+SESSIONS: dict[str, list[dict]] = {}
+COUNTER = 0
 
 
 def success_response(request_id: str, message: str, data: dict) -> dict:
@@ -38,33 +40,60 @@ class Handler(BaseHTTPRequestHandler):
             request_id,
             "context returned",
             {
-                "scene_summary": "桌上有一个杯子和一个苹果",
+                "scene_summary": "桌上有一个杯子和一个苹果，前方有一位用户。",
                 "detections": [
-                    {"label": "cup", "score": 0.93},
-                    {"label": "apple", "score": 0.89},
+                    {"label": "cup", "score": 0.93, "bbox": [50, 60, 140, 180]},
+                    {"label": "apple", "score": 0.89, "bbox": [160, 80, 220, 150]},
+                    {"label": "person", "score": 0.99, "bbox": [260, 40, 420, 420]},
                 ],
-                "person": {"present": True, "face_bbox": [100, 80, 120, 120]},
+                "person": {"present": True, "face_bbox": [300, 80, 370, 160]},
+                "behavior": {"label": "standing", "score": 0.88},
+                "frame_size": [640, 480],
             },
         )
         self._write_json(HTTPStatus.OK, payload)
 
     def do_POST(self) -> None:
-        if self.path != "/landmark/locate":
-            self._write_json(HTTPStatus.NOT_FOUND, failed_response("unknown", "invalid_request", "unknown path"))
-            return
+        global COUNTER
         payload = self._read_json()
         request_id = payload.get("request_id", "unknown")
-        target = payload.get("target")
-        if not isinstance(target, str) or not target:
-            self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "invalid_request", "target is required"))
+        if self.path == "/scan/start":
+            COUNTER += 1
+            scan_session_id = f"scan_{COUNTER:03d}"
+            SESSIONS[scan_session_id] = []
+            self._write_json(HTTPStatus.OK, success_response(request_id, "scan session started", {"scan_session_id": scan_session_id}))
             return
-        if target not in TARGETS:
-            self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "target_not_found", f"target {target} not found"))
+        if self.path == "/scan/capture":
+            scan_session_id = payload.get("scan_session_id")
+            if scan_session_id not in SESSIONS:
+                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "scan_session_not_found", "scan session not found"))
+                return
+            frame_index = len(SESSIONS[scan_session_id])
+            SESSIONS[scan_session_id].append(payload)
+            self._write_json(HTTPStatus.OK, success_response(request_id, "scan frame captured", {"scan_session_id": scan_session_id, "frame_index": frame_index}))
             return
-        self._write_json(
-            HTTPStatus.OK,
-            success_response(request_id, "landmark located", {"target": target, "landmark": TARGETS[target]}),
-        )
+        if self.path == "/scan/finalize":
+            scan_session_id = payload.get("scan_session_id")
+            if scan_session_id not in SESSIONS:
+                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "scan_session_not_found", "scan session not found"))
+                return
+            self._write_json(HTTPStatus.OK, success_response(request_id, "scan session finalized", {"scan_session_id": scan_session_id, "frame_count": len(SESSIONS[scan_session_id])}))
+            return
+        if self.path == "/landmark/locate":
+            scan_session_id = payload.get("scan_session_id")
+            target = payload.get("target")
+            if scan_session_id not in SESSIONS:
+                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "scan_session_not_found", "scan session not found"))
+                return
+            if len(SESSIONS[scan_session_id]) < 4:
+                self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "scan_session_incomplete", "scan session incomplete"))
+                return
+            if target not in TARGETS:
+                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "target_not_found", f"target {target} not found"))
+                return
+            self._write_json(HTTPStatus.OK, success_response(request_id, "landmark located", {"target": target, "landmark": TARGETS[target], "debug": {"source_frame": "frame_0003.png", "score": 0.81}}))
+            return
+        self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "invalid_request", "unknown path"))
 
     def log_message(self, format: str, *args) -> None:
         return

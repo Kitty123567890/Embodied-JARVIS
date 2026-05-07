@@ -1,0 +1,39 @@
+server:
+  host: 127.0.0.1
+  port: 18081
+camera:
+  index: 0
+  width: 1280
+  height: 720
+detector:
+  yolo_model_path: vision_agent/assets/models/yolo.pt
+  face_backend: retinaface
+  retinaface_model_path: vision_agent/assets/models/retinaface.onnx
+  retinaface_input_size: 640
+  yolo_confidence: 0.25
+  face_confidence: 0.5
+vlm:
+  provider: zhipuai
+  base_url: https://open.bigmodel.cn/api/paas/v4/chat/completions
+  model: glm-4.6v-flash
+  api_key: ''
+  api_key_env: ZHIPUAI_API_KEY
+  timeout: 20
+landmark:
+  checkpoint_path: vision_agent/assets/checkpoints/landmark_mc2_entropy_near_160ep.pt
+  handeye_path: vision_agent/assets/calibration/handeye_calibration.json
+  intrinsics_path: vision_agent/assets/calibration/camera_intrinsics.json
+  scan_root: vision_agent/data/scans
+  robot_runtime_root: vision_agent/assets/robot_runtime
+  min_frames: 4
+  device: cpu
+  clip_model: openai/clip-vit-base-patch32
+  joint_names:
+  - shoulder_pan
+  - shoulder_lift
+  - elbow_flex
+  - wrist_flex
+  - wrist_roll
+  - gripper
+  joint_angle_unit: degree
+  pose_convention: w2c

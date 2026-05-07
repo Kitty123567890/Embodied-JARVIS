@@ -4,7 +4,7 @@ A multi-agent embodied robotic assistant integrating speech interaction, visual 
 ## Architecture
 - `speech_agent`: wakeup, ASR, TTS
 - `main_agent`: state machine, vision context fetch, LLM decision, tool execution
-- `vision_agent`: HTTP service for scene context and target landmark lookup
+- `vision_agent`: HTTP service for scene context, scan sessions, and text-to-3D landmark lookup
 - `machanical_control_agent`: HTTP service exposing `POST /commands`
 
 Action layers:
@@ -18,27 +18,42 @@ Action layers:
 - TTS: local `pyttsx3`
 - LLM: Gemini API with structured JSON decisions
 
+## Vision Stack
+- Object detection: local YOLO weights
+- Face detection: local RetinaFace ONNX weights
+- Scene/behavior summary: VLM API
+- 3D landmark: migrated `landmark_demo_v2` runtime, outputting `camera_point`
+
 ## HTTP Contracts
 ### Vision
 `GET /context?request_id=<uuid>`
 
-Success:
+`POST /scan/start`
+```json
+{"request_id": "uuid"}
+```
+
+`POST /scan/capture`
 ```json
 {
   "request_id": "uuid",
-  "status": "success",
-  "message": "context returned",
-  "data": {
-    "scene_summary": "桌上有一个杯子和一个苹果"
-  }
+  "scan_session_id": "scan_xxx",
+  "pose_label": "look_left",
+  "robot_state": {"joint_angles": [0, 20, 35, 0, 15, 0]}
 }
+```
+
+`POST /scan/finalize`
+```json
+{"request_id": "uuid", "scan_session_id": "scan_xxx"}
 ```
 
 `POST /landmark/locate`
 ```json
 {
   "request_id": "uuid",
-  "target": "杯子"
+  "target": "杯子",
+  "scan_session_id": "scan_xxx"
 }
 ```
 
@@ -52,25 +67,11 @@ Success:
 }
 ```
 
-Unified failure payload:
-```json
-{
-  "request_id": "uuid",
-  "status": "failed",
-  "message": "target not found",
-  "data": {},
-  "error": {
-    "code": "target_not_found",
-    "message": "target 杯子 not found",
-    "details": {}
-  }
-}
-```
-
 ## Startup
-1. Create a local config from the example:
+1. Create local config from examples:
 ```bash
 cp config/config.example.yaml config/app.yaml
+cp config/vision.example.yaml config/vision.local.yaml
 ```
 
 2. Export the Gemini key:
@@ -78,12 +79,12 @@ cp config/config.example.yaml config/app.yaml
 export GEMINI_API_KEY=your_key
 ```
 
-3. Start mock vision server:
+3. Start the real vision agent:
 ```bash
-python3 demos/mock_vision_server.py
+python3 -m vision_agent.app --config config/vision.local.yaml
 ```
 
-4. Start mock mechanical server:
+4. Start mock mechanical server or your real mechanical service:
 ```bash
 python3 demos/mock_mechanical_server.py
 ```
@@ -94,42 +95,24 @@ python3 -m main_agent.app --config config/app.yaml
 ```
 
 ## Configuration
-Tracked example config:
+Tracked example configs:
 - `config/config.example.yaml`
+- `config/vision.example.yaml`
 
-Ignored local config:
+Ignored local configs:
 - `config/app.yaml`
 - `config/*.local.yaml`
 
-Default assumptions:
-- manual wakeup
-- microphone ASR with local FunASR model
-- local `pyttsx3` TTS
-- Gemini API for decision making
-- mock HTTP endpoints on `127.0.0.1:18081` and `127.0.0.1:18082`
+Vision model files expected locally:
+- `vision_agent/assets/models/yolo.pt`
+- `vision_agent/assets/models/retinaface.onnx`
 
-ASR model path:
-- `/mnt/f/embodied_AI/Embodied-JARVIS/models/paraformer-zh-streaming`
+Landmark runtime assets are migrated into:
+- `vision_agent/assets/checkpoints/`
+- `vision_agent/assets/calibration/`
+- `vision_agent/assets/robot_runtime/`
 
-Gemini key loading order:
-1. `llm.api_key` in local config
-2. `GEMINI_API_KEY` environment variable
-
-Recommended approach: keep `llm.api_key` empty and use `GEMINI_API_KEY`.
-
-## Dependencies
-Install:
-```bash
-pip install -r requirements.txt
-```
-
-If `pyttsx3` cannot speak Chinese on your machine, verify that your OS has a Chinese voice installed.
-
-## Example Commands
-- `回到初始位置`
-- `看左边`
-- `看前面`
-- `碰一下那个杯子`
+The vision agent outputs 3D landmarks in camera coordinates only. Coordinate conversion to robot base remains the responsibility of the mechanical control agent.
 
 ## Tests
 ```bash
