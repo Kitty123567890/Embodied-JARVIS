@@ -29,6 +29,23 @@ class LLMDeciderTests(unittest.TestCase):
                 "tool_calls": [{"name": "mechanical.move_to_landmark", "arguments": {}}],
             })
 
+    def test_validate_allows_null_arguments_for_mechanical_tools(self):
+        result = self.decider._validate_decision({
+            "reply_text": "ok",
+            "tool_calls": [{"name": "mechanical.look_left", "arguments": None}],
+        })
+
+        self.assertEqual(result.tool_calls[0].name, "mechanical.look_left")
+        self.assertEqual(result.tool_calls[0].arguments, {})
+
+    def test_validate_ignores_non_object_arguments_for_mechanical_tools(self):
+        result = self.decider._validate_decision({
+            "reply_text": "ok",
+            "tool_calls": [{"name": "mechanical.look_left", "arguments": "left"}],
+        })
+
+        self.assertEqual(result.tool_calls[0].arguments, {})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,12 +24,22 @@ tts:
   voice_name: chinese
 vision_agent:
   base_url: http://127.0.0.1:18081
-  timeout: 5.0
+  timeout: 180.0
   scan_pose_sequence:
+  - look_left_up
   - look_left
+  - look_left_down
+  - look_front_up
   - look_front
+  - look_front_down
+  - look_right_up
   - look_right
-  - look_up
+  - look_right_down
+  scan_capture_repeats: 1
+  scan_pose_tolerance_deg: 2.0
+  scan_pose_timeout_sec: 8.0
+  scan_poll_interval_sec: 0.25
+  scan_settle_sec: 0.5
 mechanical_agent:
   base_url: http://127.0.0.1:18082
   timeout: 5.0

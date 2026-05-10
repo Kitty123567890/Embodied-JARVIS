@@ -16,3 +16,4 @@ transformers>=4.41
 tqdm>=4.66
 matplotlib>=3.8
 plotly>=5.22
+pyserial>=3.5

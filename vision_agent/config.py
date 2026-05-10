@@ -18,6 +18,7 @@ class CameraConfig:
     index: int = 0
     width: int = 1280
     height: int = 720
+    backend: str = "auto"
 
 
 @dataclass(slots=True)
@@ -32,11 +33,11 @@ class DetectorConfig:
 
 @dataclass(slots=True)
 class VLMConfig:
-    provider: str = "gemini"
-    base_url: str = "https://generativelanguage.googleapis.com/v1beta/models"
-    model: str = "gemini-2.0-flash"
+    provider: str = "zhipuai"
+    base_url: str = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+    model: str = "glm-4.6v-flash"
     api_key: str = ""
-    api_key_env: str = "GEMINI_API_KEY"
+    api_key_env: str = "ZHIPUAI_API_KEY"
     timeout: int = 20
 
 
@@ -60,6 +61,7 @@ class LandmarkConfig:
     ])
     joint_angle_unit: str = "degree"
     pose_convention: str = "w2c"
+    survival_threshold_px: float = 2.0
 
 
 @dataclass(slots=True)

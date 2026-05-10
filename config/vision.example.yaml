@@ -5,6 +5,7 @@ camera:
   index: 0
   width: 1280
   height: 720
+  backend: dshow
 detector:
   yolo_model_path: vision_agent/assets/models/yolo.pt
   face_backend: retinaface
@@ -37,3 +38,4 @@ landmark:
   - gripper
   joint_angle_unit: degree
   pose_convention: w2c
+  survival_threshold_px: 2.0

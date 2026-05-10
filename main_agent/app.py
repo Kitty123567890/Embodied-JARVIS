@@ -13,7 +13,7 @@ from main_agent.clients.vision_client import VisionClient
 from main_agent.llm_decider import LLMDecider
 from main_agent.router import MainRouter, RouterDependencies
 from main_agent.session import SessionState
-from main_agent.tool_executor import ToolExecutor
+from main_agent.tool_executor import DEFAULT_SCAN_CAPTURE_REPEATS, DEFAULT_SCAN_POSE_SEQUENCE, ToolExecutor
 from speech_agent.asr import ASRConfig, ASRService
 from speech_agent.tts import TTSConfig, TTSService
 from speech_agent.wakeup import WakeupConfig, WakeupService
@@ -42,7 +42,12 @@ def build_router(config_path: str) -> MainRouter:
         vision_client,
         mechanical_client,
         default_speed=config.get("robot", {}).get("touch_speed", 0.2),
-        scan_pose_sequence=config.get("vision_agent", {}).get("scan_pose_sequence", ["look_left", "look_front", "look_right", "look_up"]),
+        scan_pose_sequence=config.get("vision_agent", {}).get("scan_pose_sequence", DEFAULT_SCAN_POSE_SEQUENCE),
+        scan_capture_repeats=config.get("vision_agent", {}).get("scan_capture_repeats", DEFAULT_SCAN_CAPTURE_REPEATS),
+        scan_pose_tolerance_deg=config.get("vision_agent", {}).get("scan_pose_tolerance_deg", 2.0),
+        scan_pose_timeout_sec=config.get("vision_agent", {}).get("scan_pose_timeout_sec", 8.0),
+        scan_poll_interval_sec=config.get("vision_agent", {}).get("scan_poll_interval_sec", 0.25),
+        scan_settle_sec=config.get("vision_agent", {}).get("scan_settle_sec", 0.5),
     )
 
     deps = RouterDependencies(

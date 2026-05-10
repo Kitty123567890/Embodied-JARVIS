@@ -1,0 +1,16 @@
+{
+  "host": "127.0.0.1",
+  "port": 18082,
+  "use_mock": false,
+  "serial_port": "COM5",
+  "baud_rate": 1000000,
+  "serial_timeout": 1.0,
+  "default_speed": 0.2,
+  "allow_real_hardware": true,
+  "dry_run": false,
+  "real_speed": 500,
+  "real_acc": 1000,
+  "calibration_path": "machanical_control_agent/calibration.json",
+  "ik_error_threshold_m": 0.03,
+  "ik_max_iterations": 160
+}

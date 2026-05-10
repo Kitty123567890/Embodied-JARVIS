@@ -150,9 +150,11 @@ class LLMDecider:
             if not isinstance(item, dict):
                 raise DecisionValidationError("llm_output_invalid", "Each tool call must be an object", raw)
             name = item.get("name")
-            arguments = item.get("arguments", {})
             if name not in SUPPORTED_TOOLS:
                 raise DecisionValidationError("tool_not_supported", f"Unsupported tool: {name}", raw)
+            arguments = item.get("arguments", {})
+            if name in MECHANICAL_TOOLS and not isinstance(arguments, dict):
+                arguments = {}
             if not isinstance(arguments, dict):
                 raise DecisionValidationError("llm_output_invalid", f"Arguments for {name} must be an object", raw)
             if name == "robot.touch_target" and not isinstance(arguments.get("target"), str):

@@ -46,6 +46,7 @@ class MainRouter:
             self.deps.wakeup_service.wait_for_wakeup()
             self._set_state(RouterState.LISTENING)
             speech_input = self.deps.asr_service.listen_once()
+            print(f"[ASR] {speech_input.text}")
             if not speech_input.text:
                 self.deps.tts_service.speak("我没有听清。", speech_input.trace_id)
                 continue
@@ -55,7 +56,7 @@ class MainRouter:
                 raise
             except AppError as exc:
                 logger.warning("Application error: %s", exc)
-                response_text = f"执行失败：{exc.payload.message}"
+                response_text = self._app_error_reply(exc)
             except Exception as exc:  # pragma: no cover - safety net
                 logger.exception("Unexpected failure")
                 response_text = f"系统内部错误：{exc}"
@@ -81,3 +82,12 @@ class MainRouter:
         if self.state != state:
             logger.info("State: %s -> %s", self.state, state)
             self.state = state
+
+    @staticmethod
+    def _app_error_reply(exc: AppError) -> str:
+        code = exc.payload.code
+        if code == "service_timeout":
+            return "执行失败：服务响应超时，请检查视觉服务、网络或稍后重试。"
+        if code == "service_unavailable":
+            return "执行失败：相关服务不可用，请检查各个 agent 是否已经启动。"
+        return f"执行失败：{exc.payload.message}"

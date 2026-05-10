@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from main_agent.errors import HttpServiceError
 from main_agent.tool_executor import ToolExecutor
 from main_agent.llm_decider import ToolCall
 
@@ -28,13 +29,25 @@ class FakeVisionClient:
         return {"target": target, "landmark": {"type": "camera_point", "position": [1, 2, 3]}}
 
 
+class TargetMissingVisionClient(FakeVisionClient):
+    def locate_landmark(self, request_id: str, target: str, scan_session_id: str):
+        self.calls.append(("locate_landmark", request_id, target, scan_session_id))
+        raise HttpServiceError("target_not_found", "target not found", {"target": target})
+
+
 class FakeMechanicalClient:
     def __init__(self):
         self.calls = []
         self.states = {
             "look_left": {"joint_angles": [-20, 25, 35, 0, 10, 0]},
+            "look_left_up": {"joint_angles": [-20, 15, 30, 0, 20, 0]},
+            "look_left_down": {"joint_angles": [-20, 35, 40, 0, 0, 0]},
             "look_front": {"joint_angles": [0, 25, 35, 0, 10, 0]},
+            "look_front_up": {"joint_angles": [0, 15, 30, 0, 20, 0]},
+            "look_front_down": {"joint_angles": [0, 35, 40, 0, 0, 0]},
             "look_right": {"joint_angles": [20, 25, 35, 0, 10, 0]},
+            "look_right_up": {"joint_angles": [20, 15, 30, 0, 20, 0]},
+            "look_right_down": {"joint_angles": [20, 35, 40, 0, 0, 0]},
             "look_up": {"joint_angles": [0, 15, 30, 0, 20, 0]},
         }
         self.last_pose = "look_front"
@@ -64,7 +77,14 @@ class ToolExecutorTests(unittest.TestCase):
     def test_robot_touch_target_scans_then_moves(self):
         vision = FakeVisionClient()
         mechanical = FakeMechanicalClient()
-        executor = ToolExecutor(vision, mechanical, default_speed=0.3, scan_pose_sequence=["look_left", "look_front", "look_right", "look_up"])
+        executor = ToolExecutor(
+            vision,
+            mechanical,
+            default_speed=0.3,
+            scan_pose_sequence=["look_left", "look_front", "look_right", "look_up"],
+            scan_capture_repeats=1,
+            scan_settle_sec=0.0,
+        )
 
         summary = executor.execute("req-2", [ToolCall("robot.touch_target", {"target": "杯子"})])
 
@@ -75,6 +95,42 @@ class ToolExecutorTests(unittest.TestCase):
         self.assertEqual(mechanical.calls[-1][1], "move_to_landmark")
         self.assertEqual(mechanical.calls[-1][2]["speed"], 0.3)
         self.assertIn("杯子", summary.appended_reply)
+
+    def test_robot_touch_target_can_capture_multiple_frames_per_pose(self):
+        vision = FakeVisionClient()
+        mechanical = FakeMechanicalClient()
+        executor = ToolExecutor(vision, mechanical, scan_pose_sequence=["look_left", "look_front"], scan_capture_repeats=3, scan_settle_sec=0.0)
+
+        executor.execute("req-repeat", [ToolCall("robot.touch_target", {"target": "杯子"})])
+
+        captures = [call for call in vision.calls if call[0] == "scan_capture"]
+        self.assertEqual(len(captures), 6)
+        self.assertEqual([call[3] for call in captures], ["look_left", "look_left", "look_left", "look_front", "look_front", "look_front"])
+
+    def test_default_scan_sequence_uses_more_distinct_poses(self):
+        vision = FakeVisionClient()
+        mechanical = FakeMechanicalClient()
+        executor = ToolExecutor(vision, mechanical, scan_settle_sec=0.0)
+
+        executor.execute("req-default", [ToolCall("robot.touch_target", {"target": "杯子"})])
+
+        captures = [call for call in vision.calls if call[0] == "scan_capture"]
+        pose_labels = [call[3] for call in captures]
+        self.assertEqual(len(captures), 9)
+        self.assertEqual(len(set(pose_labels)), 9)
+        self.assertIn("look_left_up", pose_labels)
+        self.assertIn("look_right_down", pose_labels)
+
+    def test_robot_touch_target_reports_missing_target_to_user(self):
+        vision = TargetMissingVisionClient()
+        mechanical = FakeMechanicalClient()
+        executor = ToolExecutor(vision, mechanical, default_speed=0.3, scan_pose_sequence=["look_left"], scan_settle_sec=0.0)
+
+        summary = executor.execute("req-3", [ToolCall("robot.touch_target", {"target": "杯子"})])
+
+        self.assertIn("没有在当前画面里找到杯子", summary.appended_reply)
+        self.assertEqual(summary.outputs[-1]["error"]["code"], "target_not_found")
+        self.assertNotEqual(mechanical.calls[-1][1], "move_to_landmark")
 
 
 if __name__ == "__main__":

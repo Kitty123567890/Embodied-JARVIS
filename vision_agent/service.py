@@ -17,7 +17,7 @@ class VisionAgentService:
         self.yolo = YOLODetector(config.detector)
         self.face = RetinaFaceDetector(config.detector)
         self.vlm = VLMSummarizer(config.vlm)
-        self.landmark = LandmarkService(config.landmark)
+        self.landmark = LandmarkService(config.landmark, self.yolo, self.vlm)
 
     def get_context(self) -> dict[str, Any]:
         frame = self.camera.capture_frame()
@@ -25,7 +25,10 @@ class VisionAgentService:
         face_detections = self.face.detect(frame.image_bgr)
         best_face = max(face_detections, key=lambda item: item.score, default=None)
         detections = [asdict(item) for item in object_detections]
-        scene_summary, behavior = self.vlm.summarize(frame.image_bgr, detections)
+        if self.config.vlm.provider not in {"none", "mock", "disabled"}:
+            scene_summary, behavior = self.vlm.summarize(frame.image_bgr, detections)
+        else:
+            scene_summary, behavior = self.vlm._fallback_summary(detections)
         return {
             "scene_summary": scene_summary,
             "detections": detections,
