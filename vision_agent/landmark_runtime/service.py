@@ -11,9 +11,13 @@ import cv2
 import numpy as np
 
 from vision_agent.config import LandmarkConfig
-from vision_agent.detectors import Detection, YOLODetector
+from vision_agent.detectors import YOLODetector
 from vision_agent.intrinsics import normalize_camera_intrinsics
-from vision_agent.landmark_runtime import text_landmark_pipeline as tlp
+from vision_agent.landmark_runtime.lododo_triangulation import (
+    TargetObservation,
+    TriangulationConfig,
+    triangulate_target,
+)
 from vision_agent.landmark_runtime.robot_runtime_bridge import RobotPoseSolver
 from vision_agent.vlm import VLMSummarizer
 
@@ -25,6 +29,14 @@ class ScanSession:
     frames_dir: Path
     dataset_path: Path
     payload: dict[str, Any]
+
+
+class LandmarkLookupError(LookupError):
+    def __init__(self, code: str, message: str, details: dict[str, Any]):
+        super().__init__(code)
+        self.code = code
+        self.message = message
+        self.details = details
 
 
 class LandmarkService:
@@ -100,75 +112,97 @@ class LandmarkService:
         session = self._get_session(session_id)
         if len(session.payload["frames"]) < self.config.min_frames:
             raise ValueError("scan_session_incomplete")
-        output_dir = session.root / "bundle_outputs"
-        bundle_root = tlp.run_case(
-            case_root=str(session.root),
-            ckpt_path=str(self.config.checkpoint_path),
-            output_dir=str(output_dir),
-            dataset_json_path=str(session.dataset_path),
-            frames_dir_path=str(session.frames_dir),
-            device=self.config.device,
-            force_pose_convention=self.config.pose_convention,
-            survival_threshold_px=self.config.survival_threshold_px,
-        )
-        metrics_path = Path(bundle_root) / "metrics.json"
-        metrics_payload = json.loads(metrics_path.read_text(encoding="utf-8"))
-        results = metrics_payload.get("windows", [])
 
-        best_payload = None
-        best_score = float("-inf")
-        for row in results:
-            source_frame = row["frame_names"][0]
-            frame_path = session.frames_dir / source_frame
+        observations: list[TargetObservation] = []
+        selection_debug: list[dict[str, Any]] = []
+        frame_sizes: list[dict[str, Any]] = []
+        pose_convention = str(session.payload.get("pose_convention", self.config.pose_convention)).strip().lower()
+        for frame_record in session.payload["frames"]:
+            frame_name = str(frame_record["image"])
+            frame_path = session.frames_dir / frame_name
             image_bgr = cv2.imread(str(frame_path), cv2.IMREAD_COLOR)
             if image_bgr is None:
+                selection_debug.append(
+                    {
+                        "frame": frame_name,
+                        "pose_label": frame_record.get("pose_label"),
+                        "image_readable": False,
+                        "detection_count": 0,
+                        "selection_mode": None,
+                        "matched_detection": None,
+                    }
+                )
                 continue
-            detections = [
-                {"label": det.label, "score": det.score, "bbox": det.bbox}
-                for det in self.yolo.detect(image_bgr)
-            ]
+            image_height, image_width = image_bgr.shape[:2]
+            frame_sizes.append({"frame": frame_name, "width": int(image_width), "height": int(image_height)})
+            detections = [{"label": det.label, "score": det.score, "bbox": det.bbox} for det in self.yolo.detect(image_bgr)]
             selected, selection_mode = self._select_detection(target, detections, image_bgr)
-            if selected is None:
-                continue
-            candidate = self._choose_candidate(row["detail_npz"], selected["bbox"], image_bgr.shape[1], image_bgr.shape[0])
-            if candidate is None:
-                continue
-            score = float(selected.get("score", 0.0)) + float(candidate["candidate_score"])
-            if selection_mode == "yolo":
-                score += 0.25
-            if score <= best_score:
-                continue
-            best_score = score
-            frame_record = next(frame for frame in session.payload["frames"] if frame["image"] == source_frame)
-            frame_obj = tlp.FrameRecord(
-                image_name=frame_record["image"],
-                timestamp=float(frame_record["timestamp"]),
-                R=np.asarray(frame_record["R"], dtype=np.float32),
-                t=np.asarray(frame_record["t"], dtype=np.float32),
-            )
-            R_wc, t_wc, _ = tlp.interpret_pose(frame_obj, self.config.pose_convention)
-            world = np.array([[candidate["x"], candidate["y"], candidate["z"]]], dtype=np.float32)
-            camera_xyz = tlp.points_in_camera(R_wc, t_wc, world)[0]
-            best_payload = {
-                "target": target,
-                "landmark": {"type": "camera_point", "position": [float(v) for v in camera_xyz.tolist()]},
-                "debug": {
-                    "source_frame": source_frame,
-                    "score": score,
+            selection_debug.append(
+                {
+                    "frame": frame_name,
+                    "pose_label": frame_record.get("pose_label"),
+                    "image_readable": True,
+                    "image_width": int(image_width),
+                    "image_height": int(image_height),
+                    "detection_count": len(detections),
+                    "detections": detections,
                     "selection_mode": selection_mode,
                     "matched_detection": selected,
-                    "candidate_point": {
-                        "x": float(candidate["x"]),
-                        "y": float(candidate["y"]),
-                        "z": float(candidate["z"]),
-                        "source_u": float(candidate["source_u"]),
-                        "source_v": float(candidate["source_v"]),
-                    },
-                },
-            }
-        if best_payload is None:
-            raise LookupError("target_not_found")
-        return best_payload
+                }
+            )
+            if selected is None:
+                continue
+            R_wc, t_wc = self._frame_extrinsics(frame_record, pose_convention)
+            observations.append(
+                TargetObservation(
+                    frame_name=frame_name,
+                    pose_label=str(frame_record.get("pose_label", "")),
+                    detection=selected,
+                    R_wc=R_wc,
+                    t_wc=t_wc,
+                )
+            )
+
+        result = triangulate_target(
+            observations,
+            self.intrinsics,
+            TriangulationConfig(
+                min_target_views=self.config.min_target_views,
+                max_reprojection_error_px=self.config.max_reprojection_error_px,
+                iou_threshold=self.config.iou_threshold,
+                same_class_score_threshold=self.config.same_class_score_threshold,
+                bbox_size_tolerance=self.config.bbox_size_tolerance,
+            ),
+        )
+        if result is None:
+            raise LandmarkLookupError(
+                "target_not_found",
+                "target not found",
+                self._target_failure_details(target, session, observations, selection_debug, frame_sizes),
+            )
+
+        camera_xyz = result.source_observation.R_wc @ result.point_world + result.source_observation.t_wc
+        return {
+            "target": target,
+            "landmark": {"type": "camera_point", "position": [float(v) for v in camera_xyz.tolist()]},
+            "debug": {
+                "source_frame": result.source_observation.frame_name,
+                "source_pose_label": result.source_observation.pose_label,
+                "score": result.score,
+                "reprojection_error_px": result.reprojection_error_px,
+                "matched_detection": result.source_observation.detection,
+                "used_frames": [
+                    {
+                        "frame": obs.frame_name,
+                        "pose_label": obs.pose_label,
+                        "detection": obs.detection,
+                    }
+                    for obs in result.observations
+                ],
+                "world_point_debug": [float(v) for v in result.point_world.tolist()],
+                "selection_debug": selection_debug,
+            },
+        }
 
     def _select_detection(self, target: str, detections: list[dict[str, Any]], image_bgr: np.ndarray) -> tuple[dict[str, Any] | None, str | None]:
         matched = self._select_by_alias(target, detections)
@@ -178,6 +212,81 @@ class LandmarkService:
         if matched is not None:
             return matched, "vlm"
         return None, None
+
+    def _target_failure_details(
+        self,
+        target: str,
+        session: ScanSession,
+        observations: list[TargetObservation],
+        selection_debug: list[dict[str, Any]],
+        frame_sizes: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        readable_frames = [item for item in selection_debug if item.get("image_readable")]
+        frames_with_detections = [item for item in readable_frames if int(item.get("detection_count", 0)) > 0]
+        frames_with_target = [item for item in readable_frames if item.get("matched_detection") is not None]
+        valid_observation_count = len(observations)
+        min_target_views = int(self.config.min_target_views)
+        intrinsics_size = self._intrinsics_image_size(session.payload.get("camera_intrinsics", self.intrinsics))
+        image_size_mismatch = self._image_size_mismatch(frame_sizes, intrinsics_size)
+
+        if not frames_with_detections:
+            failure_stage = "yolo_detection"
+            likely_cause = "YOLO produced no detections in any readable scan frame."
+        elif not frames_with_target:
+            failure_stage = "target_selection"
+            likely_cause = "YOLO produced detections, but none matched the requested target label or VLM selection."
+        elif valid_observation_count < min_target_views:
+            failure_stage = "insufficient_target_views"
+            likely_cause = f"Only {valid_observation_count} target views were selected; at least {min_target_views} are required."
+        else:
+            failure_stage = "geometry_triangulation"
+            likely_cause = "At least two target detections were selected, but multi-view triangulation rejected the geometry."
+            if image_size_mismatch:
+                likely_cause += " Captured image size does not match camera intrinsics size, so calibration incompatibility is likely."
+
+        return {
+            "target": target,
+            "scan_session_id": session.session_id,
+            "failure_stage": failure_stage,
+            "likely_cause": likely_cause,
+            "frame_count": len(session.payload.get("frames", [])),
+            "readable_frame_count": len(readable_frames),
+            "frames_with_yolo_detections": len(frames_with_detections),
+            "frames_with_selected_target": len(frames_with_target),
+            "valid_observation_count": valid_observation_count,
+            "min_target_views": min_target_views,
+            "triangulation_config": {
+                "max_reprojection_error_px": float(self.config.max_reprojection_error_px),
+                "iou_threshold": float(self.config.iou_threshold),
+                "same_class_score_threshold": float(self.config.same_class_score_threshold),
+                "bbox_size_tolerance": float(self.config.bbox_size_tolerance),
+            },
+            "camera_intrinsics_size": intrinsics_size,
+            "captured_frame_sizes": frame_sizes,
+            "image_size_mismatch": image_size_mismatch,
+            "selection_debug": selection_debug,
+        }
+
+    @staticmethod
+    def _intrinsics_image_size(intrinsics: dict[str, Any]) -> dict[str, int | None]:
+        width = intrinsics.get("image_width")
+        height = intrinsics.get("image_height")
+        return {
+            "width": int(width) if isinstance(width, int | float) else None,
+            "height": int(height) if isinstance(height, int | float) else None,
+        }
+
+    @staticmethod
+    def _image_size_mismatch(frame_sizes: list[dict[str, Any]], intrinsics_size: dict[str, int | None]) -> bool:
+        expected_width = intrinsics_size.get("width")
+        expected_height = intrinsics_size.get("height")
+        if expected_width is None or expected_height is None:
+            return False
+        return any(
+            int(frame.get("width", expected_width)) != expected_width
+            or int(frame.get("height", expected_height)) != expected_height
+            for frame in frame_sizes
+        )
 
     def _select_by_alias(self, target: str, detections: list[dict[str, Any]]) -> dict[str, Any] | None:
         canonical = self._canonical_label(target)
@@ -199,61 +308,17 @@ class LandmarkService:
     def _normalize_label(text: str) -> str:
         return " ".join(str(text).strip().lower().replace("_", " ").split())
 
-    def _choose_candidate(self, detail_npz_path: str, bbox: list[int], image_width: int, image_height: int) -> dict[str, float] | None:
-        survival_threshold_px = max(float(self.config.survival_threshold_px), 1e-6)
-        _detail, df = tlp.load_detail(detail_npz_path, threshold_px=survival_threshold_px)
-        candidate_mask = df["all_later_valid"].to_numpy(dtype=bool) & np.isfinite(df["mean_later_err"].to_numpy())
-        if candidate_mask.any():
-            df = df[candidate_mask].copy()
-        if df.empty:
-            return None
-
-        x0, y0, x1, y1 = [float(v) for v in bbox]
-        sx = tlp.IMAGE_SIZE / max(float(image_width), 1.0)
-        sy = tlp.IMAGE_SIZE / max(float(image_height), 1.0)
-        bx0, by0, bx1, by1 = x0 * sx, y0 * sy, x1 * sx, y1 * sy
-        in_box = (
-            (df["source_u"] >= bx0)
-            & (df["source_u"] <= bx1)
-            & (df["source_v"] >= by0)
-            & (df["source_v"] <= by1)
-        )
-        candidate_df = df[in_box].copy()
-        if candidate_df.empty:
-            center_u = 0.5 * (bx0 + bx1)
-            center_v = 0.5 * (by0 + by1)
-            fallback_df = df.copy()
-            fallback_df["center_distance"] = np.sqrt((fallback_df["source_u"] - center_u) ** 2 + (fallback_df["source_v"] - center_v) ** 2)
-            fallback_df = fallback_df.sort_values(["center_distance", "mean_later_err"], ascending=[True, True])
-            if fallback_df.empty:
-                return None
-            top = fallback_df.iloc[0]
-            return {
-                "x": float(top["x"]),
-                "y": float(top["y"]),
-                "z": float(top["z"]),
-                "source_u": float(top["source_u"]),
-                "source_v": float(top["source_v"]),
-                "candidate_score": float(np.exp(-float(top["mean_later_err"]) / survival_threshold_px)),
-            }
-
-        center_u = 0.5 * (bx0 + bx1)
-        center_v = 0.5 * (by0 + by1)
-        precision = np.exp(-candidate_df["mean_later_err"].to_numpy(dtype=float) / survival_threshold_px)
-        distance = np.sqrt((candidate_df["source_u"].to_numpy(dtype=float) - center_u) ** 2 + (candidate_df["source_v"].to_numpy(dtype=float) - center_v) ** 2)
-        distance_norm = distance / max(float(tlp.IMAGE_SIZE), 1.0)
-        combined = precision - 0.35 * distance_norm
-        candidate_df["candidate_score"] = combined
-        candidate_df = candidate_df.sort_values(["candidate_score", "mean_later_err"], ascending=[False, True])
-        top = candidate_df.iloc[0]
-        return {
-            "x": float(top["x"]),
-            "y": float(top["y"]),
-            "z": float(top["z"]),
-            "source_u": float(top["source_u"]),
-            "source_v": float(top["source_v"]),
-            "candidate_score": float(top["candidate_score"]),
-        }
+    @staticmethod
+    def _frame_extrinsics(frame_record: dict[str, Any], pose_convention: str) -> tuple[np.ndarray, np.ndarray]:
+        R = np.asarray(frame_record["R"], dtype=float)
+        t = np.asarray(frame_record["t"], dtype=float)
+        if pose_convention == "w2c":
+            return R, t
+        if pose_convention == "c2w":
+            R_wc = R.T
+            t_wc = -R_wc @ t
+            return R_wc, t_wc
+        raise ValueError(f"Unsupported pose_convention: {pose_convention}")
 
     def _write_session(self, session: ScanSession) -> None:
         session.dataset_path.write_text(json.dumps(session.payload, ensure_ascii=False, indent=2), encoding="utf-8")

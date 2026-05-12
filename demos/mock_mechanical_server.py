@@ -15,6 +15,9 @@ POSES = {
     "look_right": [20, 25, 35, 0, 10, 0],
     "look_right_up": [20, 15, 30, 0, 20, 0],
     "look_right_down": [20, 35, 40, 0, 0, 0],
+    "scan_view_front": [0, 25, 35, 0, 10, 0],
+    "scan_view_minus_y": [-15, 25, 35, 0, 10, 0],
+    "scan_view_plus_y": [15, 25, 35, 0, 10, 0],
     "look_up": [0, 15, 30, 0, 20, 0],
     "look_down": [0, 35, 40, 0, 0, 0],
 }

@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             if scan_session_id not in SESSIONS:
                 self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "scan_session_not_found", "scan session not found"))
                 return
-            if len(SESSIONS[scan_session_id]) < 4:
+            if len(SESSIONS[scan_session_id]) < 2:
                 self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, "scan_session_incomplete", "scan session incomplete"))
                 return
             if target not in TARGETS:

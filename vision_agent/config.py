@@ -16,9 +16,12 @@ class ServerConfig:
 @dataclass(slots=True)
 class CameraConfig:
     index: int = 0
-    width: int = 1280
-    height: int = 720
+    width: int = 640
+    height: int = 480
     backend: str = "auto"
+    working_width: int = 540
+    working_height: int = 540
+    center_crop: bool = True
 
 
 @dataclass(slots=True)
@@ -48,7 +51,7 @@ class LandmarkConfig:
     intrinsics_path: str = "vision_agent/assets/calibration/camera_intrinsics.json"
     scan_root: str = "vision_agent/data/scans"
     robot_runtime_root: str = "vision_agent/assets/robot_runtime"
-    min_frames: int = 4
+    min_frames: int = 2
     device: str = "cpu"
     clip_model: str = "openai/clip-vit-base-patch32"
     joint_names: list[str] = field(default_factory=lambda: [
@@ -62,6 +65,11 @@ class LandmarkConfig:
     joint_angle_unit: str = "degree"
     pose_convention: str = "w2c"
     survival_threshold_px: float = 2.0
+    min_target_views: int = 2
+    max_reprojection_error_px: float = 12.0
+    iou_threshold: float = 0.15
+    same_class_score_threshold: float = 0.40
+    bbox_size_tolerance: float = 0.10
 
 
 @dataclass(slots=True)

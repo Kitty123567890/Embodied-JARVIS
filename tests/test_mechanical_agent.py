@@ -170,6 +170,13 @@ class MechanicalAgentTests(unittest.TestCase):
 
         self.assertEqual(poses["home"], expected)
 
+    def test_lododo_tri_view_scan_poses_are_available(self):
+        poses = load_poses()
+
+        self.assertEqual(poses["scan_view_front"], [0, 25, 35, 0, 10, 0])
+        self.assertEqual(poses["scan_view_minus_y"], [-15, 25, 35, 0, 10, 0])
+        self.assertEqual(poses["scan_view_plus_y"], [15, 25, 35, 0, 10, 0])
+
     def test_real_driver_reports_serial_connection_failure_without_crashing(self):
         config = {
             "use_mock": False,

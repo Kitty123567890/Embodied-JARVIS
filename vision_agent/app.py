@@ -89,8 +89,10 @@ def make_handler(service: VisionAgentService):
                     failed_response(request_id, "landmark_inference_failed", f"missing internal field: {missing_key}", {"missing_field": missing_key}),
                 )
             except LookupError as exc:
-                code = str(exc)
-                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, code, code.replace("_", " ")))
+                code = str(getattr(exc, "code", str(exc)))
+                message = str(getattr(exc, "message", code.replace("_", " ")))
+                details = getattr(exc, "details", None)
+                self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, code, message, details))
             except ValueError as exc:
                 code = str(exc)
                 self._write_json(HTTPStatus.BAD_REQUEST, failed_response(request_id, code, code.replace("_", " ")))

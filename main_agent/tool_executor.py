@@ -21,15 +21,9 @@ MECHANICAL_COMMAND_MAP = {
 }
 
 DEFAULT_SCAN_POSE_SEQUENCE = [
-    "look_left_up",
-    "look_left",
-    "look_left_down",
-    "look_front_up",
-    "look_front",
-    "look_front_down",
-    "look_right_up",
-    "look_right",
-    "look_right_down",
+    "scan_view_front",
+    "scan_view_minus_y",
+    "scan_view_plus_y",
 ]
 DEFAULT_SCAN_CAPTURE_REPEATS = 1
 DEFAULT_SCAN_POSE_TOLERANCE_DEG = 2.0

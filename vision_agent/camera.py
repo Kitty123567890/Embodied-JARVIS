@@ -51,8 +51,25 @@ class CameraManager:
         ok, frame = cap.read()
         if not ok or frame is None:
             raise RuntimeError("Failed to capture frame from camera")
+        frame = self._to_working_frame(frame)
         h, w = frame.shape[:2]
         return FrameData(image_bgr=frame, width=w, height=h)
+
+    def _to_working_frame(self, frame: np.ndarray) -> np.ndarray:
+        target_w = int(getattr(self.config, "working_width", 0) or 0)
+        target_h = int(getattr(self.config, "working_height", 0) or 0)
+        if target_w <= 0 or target_h <= 0:
+            return frame
+        processed = frame
+        if bool(getattr(self.config, "center_crop", True)):
+            h, w = processed.shape[:2]
+            crop_size = min(h, w)
+            y0 = (h - crop_size) // 2
+            x0 = (w - crop_size) // 2
+            processed = processed[y0 : y0 + crop_size, x0 : x0 + crop_size]
+        if (processed.shape[1], processed.shape[0]) == (target_w, target_h):
+            return processed
+        return cv2.resize(processed, (target_w, target_h), interpolation=cv2.INTER_AREA)
 
     def close(self) -> None:
         with self._lock:

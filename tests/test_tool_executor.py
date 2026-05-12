@@ -48,6 +48,9 @@ class FakeMechanicalClient:
             "look_right": {"joint_angles": [20, 25, 35, 0, 10, 0]},
             "look_right_up": {"joint_angles": [20, 15, 30, 0, 20, 0]},
             "look_right_down": {"joint_angles": [20, 35, 40, 0, 0, 0]},
+            "scan_view_front": {"joint_angles": [0, 25, 35, 0, 10, 0]},
+            "scan_view_minus_y": {"joint_angles": [-15, 25, 35, 0, 10, 0]},
+            "scan_view_plus_y": {"joint_angles": [15, 25, 35, 0, 10, 0]},
             "look_up": {"joint_angles": [0, 15, 30, 0, 20, 0]},
         }
         self.last_pose = "look_front"
@@ -107,7 +110,7 @@ class ToolExecutorTests(unittest.TestCase):
         self.assertEqual(len(captures), 6)
         self.assertEqual([call[3] for call in captures], ["look_left", "look_left", "look_left", "look_front", "look_front", "look_front"])
 
-    def test_default_scan_sequence_uses_more_distinct_poses(self):
+    def test_default_scan_sequence_uses_lododo_tri_view_poses(self):
         vision = FakeVisionClient()
         mechanical = FakeMechanicalClient()
         executor = ToolExecutor(vision, mechanical, scan_settle_sec=0.0)
@@ -116,10 +119,8 @@ class ToolExecutorTests(unittest.TestCase):
 
         captures = [call for call in vision.calls if call[0] == "scan_capture"]
         pose_labels = [call[3] for call in captures]
-        self.assertEqual(len(captures), 9)
-        self.assertEqual(len(set(pose_labels)), 9)
-        self.assertIn("look_left_up", pose_labels)
-        self.assertIn("look_right_down", pose_labels)
+        self.assertEqual(len(captures), 3)
+        self.assertEqual(pose_labels, ["scan_view_front", "scan_view_minus_y", "scan_view_plus_y"])
 
     def test_robot_touch_target_reports_missing_target_to_user(self):
         vision = TargetMissingVisionClient()
