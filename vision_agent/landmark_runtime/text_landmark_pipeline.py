@@ -17,6 +17,8 @@ import torch.nn.functional as F
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
 
+from vision_agent.intrinsics import normalize_camera_intrinsics
+
 
 BUNDLE_ROOT = Path(__file__).resolve().parent
 RUNTIME_ROOT = BUNDLE_ROOT / "runtime" / "cube_motion_experiment_128_portable"
@@ -80,7 +82,7 @@ def load_case(case_root: str | Path, dataset_json_path: str | Path | None = None
     dataset_json_path = Path(dataset_json_path) if dataset_json_path else _guess_dataset_json(case_root)
     frames_dir_path = Path(frames_dir_path) if frames_dir_path else _guess_frames_dir(case_root)
     obj = json.loads(Path(dataset_json_path).read_text())
-    intr = obj["camera_intrinsics"]
+    intr = normalize_camera_intrinsics(obj["camera_intrinsics"])
     frames = [
         FrameRecord(
             image_name=f["image"],
@@ -133,7 +135,7 @@ def image_points_in_bounds(points_img: np.ndarray) -> np.ndarray:
 
 def load_landmark_model(ckpt_path: str | Path = DEFAULT_CKPT, device: str | torch.device = "cuda" if torch.cuda.is_available() else "cpu"):
     device = torch.device(device)
-    payload = torch.load(ckpt_path, map_location="cpu")
+    payload = torch.load(str(ckpt_path), map_location="cpu")
     model = base.CorrelationTripletModel(
         "corr_single",
         channels=payload["config"].get("channels", 16),
@@ -293,7 +295,7 @@ def make_window_viz(
         ax3d.scatter(points_world[:, 0], points_world[:, 1], points_world[:, 2], c="#ff7043", s=12)
     ax3d.set_title("3D points")
     fig.suptitle(title)
-    fig.savefig(out_path, dpi=180)
+    fig.savefig(str(out_path), dpi=180)
     plt.close(fig)
 
 
@@ -589,7 +591,7 @@ def clip_text_similarity_map(rgb_float01: np.ndarray, text_query: str, processor
 
 
 def load_detail(detail_npz_path: str | Path, threshold_px: float = 5.0):
-    d = np.load(detail_npz_path)
+    d = np.load(str(detail_npz_path))
     later_keys = sorted([k for k in d.files if k.startswith("later_err_f")], key=lambda x: int(x.split("f")[-1]))
     later = np.stack([d[k] for k in later_keys], axis=1)
     valid_keys = [f"later_valid_f{int(k.split('f')[-1])}" for k in later_keys]

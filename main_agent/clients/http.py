@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import socket
 from typing import Any
 from urllib import error, parse, request
 
@@ -34,9 +35,25 @@ class JsonHttpClient:
                 return json.loads(body) if body else {}
         except error.HTTPError as exc:
             body = exc.read().decode("utf-8")
-            payload = json.loads(body) if body else {}
+            try:
+                payload = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                raise HttpServiceError(
+                    "http_error",
+                    f"HTTP {exc.code} from {req.full_url}",
+                    {"url": req.full_url, "status": exc.code, "body": body},
+                )
+            error_payload = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error_payload, dict):
+                raise HttpServiceError(
+                    str(error_payload.get("code") or "http_error"),
+                    str(error_payload.get("message") or payload.get("message") or f"HTTP {exc.code} from {req.full_url}"),
+                    payload,
+                )
             raise HttpServiceError("http_error", f"HTTP {exc.code} from {req.full_url}", payload)
         except error.URLError as exc:
             raise HttpServiceError("service_unavailable", str(exc.reason), {"url": req.full_url})
+        except (TimeoutError, socket.timeout) as exc:
+            raise HttpServiceError("service_timeout", f"request timed out: {req.full_url}", {"url": req.full_url, "timeout": self.timeout}) from exc
         except json.JSONDecodeError as exc:
             raise HttpServiceError("invalid_response", str(exc), {"url": req.full_url})

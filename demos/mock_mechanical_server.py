@@ -7,13 +7,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 POSES = {
     "home": [0, 20, 35, 0, 15, 0],
     "look_front": [0, 25, 35, 0, 10, 0],
+    "look_front_up": [0, 15, 30, 0, 20, 0],
+    "look_front_down": [0, 35, 40, 0, 0, 0],
     "look_left": [-20, 25, 35, 0, 10, 0],
+    "look_left_up": [-20, 15, 30, 0, 20, 0],
+    "look_left_down": [-20, 35, 40, 0, 0, 0],
     "look_right": [20, 25, 35, 0, 10, 0],
+    "look_right_up": [20, 15, 30, 0, 20, 0],
+    "look_right_down": [20, 35, 40, 0, 0, 0],
+    "scan_view_front": [0, 25, 35, 0, 10, 0],
+    "scan_view_minus_y": [-15, 25, 35, 0, 10, 0],
+    "scan_view_plus_y": [15, 25, 35, 0, 10, 0],
     "look_up": [0, 15, 30, 0, 20, 0],
     "look_down": [0, 35, 40, 0, 0, 0],
 }
 STATE = {"robot_state": "idle", "joint_angles": POSES["home"]}
-SUPPORTED_COMMANDS = {"get_status", "home", "stop", "look_front", "look_left", "look_right", "look_up", "look_down", "move_to_landmark"}
+SUPPORTED_COMMANDS = {"get_status", "home", "stop", "move_to_landmark", *POSES.keys()}
 
 
 def success_response(request_id: str, message: str, data: dict) -> dict:

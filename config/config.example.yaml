@@ -24,17 +24,47 @@ tts:
   voice_name: chinese
 vision_agent:
   base_url: http://127.0.0.1:18081
-  timeout: 5.0
+  timeout: 180.0
   scan_pose_sequence:
-  - look_left
-  - look_front
-  - look_right
-  - look_up
+  - scan_view_front
+  - scan_view_minus_y
+  - scan_view_plus_y
+  scan_capture_repeats: 1
+  scan_pose_tolerance_deg: 2.0
+  scan_pose_timeout_sec: 8.0
+  scan_poll_interval_sec: 0.25
+  scan_settle_sec: 0.5
+  vlm_capture_count: 5
+  vlm_capture_interval_sec: 0.2
 mechanical_agent:
   base_url: http://127.0.0.1:18082
   timeout: 5.0
 robot:
   touch_speed: 0.2
+tracking:
+  enabled: true
+  poll_interval_sec: 0.5
+  deadband_x: 0.12
+  deadband_y: 0.12
+  pid_kp_x: 5.0
+  pid_ki_x: 0.0
+  pid_kd_x: 0.0
+  pid_kp_y: 3.75
+  pid_ki_y: 0.0
+  pid_kd_y: 0.0
+  pid_integral_limit: 1.0
+  pid_max_step_deg_x: 3.0
+  pid_max_step_deg_y: 2.0
+  scan_step_deg: 3.0
+  max_lost_frames: 5
+  speed: 0.2
+  joint_limits:
+    shoulder_pan:
+    - -45.0
+    - 45.0
+    shoulder_lift:
+    - -45.0
+    - 45.0
 llm:
   provider: zhipuai
   base_url: https://open.bigmodel.cn/api/paas/v4/chat/completions

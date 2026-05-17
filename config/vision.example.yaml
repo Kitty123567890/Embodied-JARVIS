@@ -3,8 +3,12 @@ server:
   port: 18081
 camera:
   index: 0
-  width: 1280
-  height: 720
+  width: 640
+  height: 480
+  backend: dshow
+  working_width: 540
+  working_height: 540
+  center_crop: true
 detector:
   yolo_model_path: vision_agent/assets/models/yolo.pt
   face_backend: retinaface
@@ -13,11 +17,11 @@ detector:
   yolo_confidence: 0.25
   face_confidence: 0.5
 vlm:
-  provider: zhipuai
-  base_url: https://open.bigmodel.cn/api/paas/v4/chat/completions
-  model: glm-4.6v-flash
+  provider: qwen
+  base_url: https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions
+  model: qwen-vl-max-latest
   api_key: ''
-  api_key_env: ZHIPUAI_API_KEY
+  api_key_env: DASHSCOPE_API_KEY
   timeout: 20
 landmark:
   checkpoint_path: vision_agent/assets/checkpoints/landmark_mc2_entropy_near_160ep.pt
@@ -25,7 +29,7 @@ landmark:
   intrinsics_path: vision_agent/assets/calibration/camera_intrinsics.json
   scan_root: vision_agent/data/scans
   robot_runtime_root: vision_agent/assets/robot_runtime
-  min_frames: 4
+  min_frames: 2
   device: cpu
   clip_model: openai/clip-vit-base-patch32
   joint_names:
@@ -37,3 +41,9 @@ landmark:
   - gripper
   joint_angle_unit: degree
   pose_convention: w2c
+  survival_threshold_px: 2.0
+  min_target_views: 2
+  max_reprojection_error_px: 12.0
+  iou_threshold: 0.15
+  same_class_score_threshold: 0.40
+  bbox_size_tolerance: 0.10
