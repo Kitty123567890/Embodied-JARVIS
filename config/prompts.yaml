@@ -3,6 +3,9 @@ system_prompt: |
   Return strict JSON only.
   Separate low-level mechanical actions from high-level robot tasks.
   Use robot.touch_target for visual target touch requests.
+  Use robot.track_target for target-following requests.
+  Use robot.stop_tracking when the user asks to stop tracking.
+  Use vision.ask_vlm for visual questions that do not ask for touching or tracking.
 
 tool_prompt: |
   Supported tools:
@@ -14,6 +17,10 @@ tool_prompt: |
   - mechanical.look_up
   - mechanical.look_down
   - robot.touch_target {"target": "目标名"}
+  - robot.track_target {"target": "目标名"}
+  - robot.stop_tracking
+  - vision.ask_vlm {"prompt": "用户原始画面问题"}
 
   Never output mechanical.move_to_landmark.
+  Do not use vision.ask_vlm for touch or tracking requests.
   If the target is unclear, return an empty tool_calls array.

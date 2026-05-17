@@ -72,13 +72,25 @@ def make_handler(service: VisionAgentService):
                     data = service.locate_landmark(payload["target"], payload["scan_session_id"])
                     self._write_json(HTTPStatus.OK, success_response(request_id, "landmark located", data))
                     return
+                if self.path == "/track/observe":
+                    data = service.observe_target(payload["target"], bool(payload.get("include_image", False)))
+                    self._write_json(HTTPStatus.OK, success_response(request_id, "target observed", data))
+                    return
+                if self.path == "/vlm/ask":
+                    data = service.ask_vlm(
+                        payload["prompt"],
+                        int(payload.get("capture_count", 1)),
+                        float(payload.get("capture_interval_sec", 0.0)),
+                    )
+                    self._write_json(HTTPStatus.OK, success_response(request_id, "vlm answer returned", data))
+                    return
                 self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "invalid_request", "unknown path"))
             except KeyError as exc:
                 missing_key = str(exc).strip("'")
                 if missing_key == "scan_session_not_found":
                     self._write_json(HTTPStatus.NOT_FOUND, failed_response(request_id, "scan_session_not_found", "scan session not found"))
                     return
-                if missing_key in {"scan_session_id", "pose_label", "target"}:
+                if missing_key in {"scan_session_id", "pose_label", "target", "prompt"}:
                     self._write_json(
                         HTTPStatus.BAD_REQUEST,
                         failed_response(request_id, "invalid_request", f"missing required field: {missing_key}", {"missing_field": missing_key}),

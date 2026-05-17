@@ -48,6 +48,10 @@ def build_router(config_path: str) -> MainRouter:
         scan_pose_timeout_sec=config.get("vision_agent", {}).get("scan_pose_timeout_sec", 8.0),
         scan_poll_interval_sec=config.get("vision_agent", {}).get("scan_poll_interval_sec", 0.25),
         scan_settle_sec=config.get("vision_agent", {}).get("scan_settle_sec", 0.5),
+        vlm_capture_count=config.get("vision_agent", {}).get("vlm_capture_count", 5),
+        vlm_capture_interval_sec=config.get("vision_agent", {}).get("vlm_capture_interval_sec", 0.2),
+        tracking_config=config.get("tracking", {}),
+        tracking_notify=lambda message, trace_id: tts_service.speak(message, trace_id),
     )
 
     deps = RouterDependencies(

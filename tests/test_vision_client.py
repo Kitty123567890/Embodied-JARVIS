@@ -30,6 +30,17 @@ class VisionClientTests(unittest.TestCase):
         self.assertEqual(client.http.calls[2][1], "/scan/finalize")
         self.assertEqual(client.http.calls[3][1], "/landmark/locate")
 
+    def test_ask_vlm_posts_capture_settings(self):
+        client = VisionClient(FakeHttp())
+
+        result = client.ask_vlm("r2", "画面里面有什么", capture_count=5, capture_interval_sec=0.2)
+
+        self.assertEqual(client.http.calls[-1][1], "/vlm/ask")
+        self.assertEqual(client.http.calls[-1][2]["prompt"], "画面里面有什么")
+        self.assertEqual(client.http.calls[-1][2]["capture_count"], 5)
+        self.assertEqual(client.http.calls[-1][2]["capture_interval_sec"], 0.2)
+        self.assertEqual(result["prompt"], "画面里面有什么")
+
 
 if __name__ == "__main__":
     unittest.main()

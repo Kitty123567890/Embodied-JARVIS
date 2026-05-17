@@ -31,6 +31,44 @@ class VLMSummarizer:
             return self._fallback_summary(detections)
         return parsed.get("scene_summary", ""), parsed.get("behavior", {"label": "unknown", "score": 0.0})
 
+    def answer_question(self, image_bgr: np.ndarray, prompt: str, detections: list[dict[str, Any]]) -> dict[str, Any]:
+        api_key = self._api_key()
+        if not api_key:
+            return {
+                "answer": self._fallback_answer(detections),
+                "confidence": 0.0,
+                "fallback_used": True,
+            }
+        vlm_prompt = (
+            "你是机器人第一视角视觉问答模块。"
+            "请根据图片直接回答用户的问题，不要编造看不见的内容。"
+            "如果无法确定，请说明不确定。"
+            "只返回 JSON，格式为 "
+            '{"answer": "...", "confidence": 0~1}。'
+            f" 用户问题: {prompt}"
+            f" 检测结果: {json.dumps(detections, ensure_ascii=False)}"
+        )
+        parsed = self._request_json(image_bgr, vlm_prompt)
+        if not isinstance(parsed, dict):
+            return {
+                "answer": self._fallback_answer(detections),
+                "confidence": 0.0,
+                "fallback_used": True,
+            }
+        answer = parsed.get("answer")
+        if not isinstance(answer, str) or not answer.strip():
+            return {
+                "answer": self._fallback_answer(detections),
+                "confidence": 0.0,
+                "fallback_used": True,
+            }
+        confidence = parsed.get("confidence", 0.0)
+        return {
+            "answer": answer.strip(),
+            "confidence": float(confidence) if isinstance(confidence, int | float) else 0.0,
+            "fallback_used": False,
+        }
+
     def select_detection_for_target(self, image_bgr: np.ndarray, target: str, detections: list[dict[str, Any]]) -> dict[str, Any] | None:
         if not detections:
             return None
@@ -76,8 +114,8 @@ class VLMSummarizer:
         if not ok:
             return None
         image_b64 = base64.b64encode(encoded.tobytes()).decode("utf-8")
-        provider = self.config.provider
-        if provider != "zhipuai":
+        provider = str(self.config.provider).strip().lower()
+        if provider not in {"zhipuai", "qwen", "dashscope"}:
             return None
         body = {
             "model": self.config.model,
@@ -118,3 +156,9 @@ class VLMSummarizer:
         if labels:
             return f"当前画面检测到：{', '.join(labels[:5])}", {"label": "unknown", "score": 0.0}
         return "当前画面未检测到明确目标。", {"label": "unknown", "score": 0.0}
+
+    def _fallback_answer(self, detections: list[dict[str, Any]]) -> str:
+        labels = [str(item.get("label", "")) for item in detections if item.get("label")]
+        if labels:
+            return f"我检测到：{', '.join(labels[:5])}。"
+        return "我暂时没有识别到明确目标。"

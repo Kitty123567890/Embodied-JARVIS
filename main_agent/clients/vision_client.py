@@ -44,6 +44,24 @@ class VisionClient:
         self._ensure_success(payload)
         return payload["data"]
 
+    def observe_target(self, request_id: str, target: str, include_image: bool = False) -> dict[str, Any]:
+        payload = self.http.post("/track/observe", {"request_id": request_id, "target": target, "include_image": include_image})
+        self._ensure_success(payload)
+        return payload["data"]
+
+    def ask_vlm(self, request_id: str, prompt: str, capture_count: int = 1, capture_interval_sec: float = 0.0) -> dict[str, Any]:
+        payload = self.http.post(
+            "/vlm/ask",
+            {
+                "request_id": request_id,
+                "prompt": prompt,
+                "capture_count": capture_count,
+                "capture_interval_sec": capture_interval_sec,
+            },
+        )
+        self._ensure_success(payload)
+        return payload["data"]
+
     @staticmethod
     def _ensure_success(payload: dict[str, Any]) -> None:
         if payload.get("status") != "success":

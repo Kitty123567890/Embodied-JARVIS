@@ -36,11 +36,11 @@ class DetectorConfig:
 
 @dataclass(slots=True)
 class VLMConfig:
-    provider: str = "zhipuai"
-    base_url: str = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
-    model: str = "glm-4.6v-flash"
+    provider: str = "qwen"
+    base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    model: str = "qwen-vl-max-latest"
     api_key: str = ""
-    api_key_env: str = "ZHIPUAI_API_KEY"
+    api_key_env: str = "DASHSCOPE_API_KEY"
     timeout: int = 20
 
 

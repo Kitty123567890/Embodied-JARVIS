@@ -173,9 +173,9 @@ class MechanicalAgentTests(unittest.TestCase):
     def test_lododo_tri_view_scan_poses_are_available(self):
         poses = load_poses()
 
-        self.assertEqual(poses["scan_view_front"], [0, 25, 35, 0, 10, 0])
-        self.assertEqual(poses["scan_view_minus_y"], [-15, 25, 35, 0, 10, 0])
-        self.assertEqual(poses["scan_view_plus_y"], [15, 25, 35, 0, 10, 0])
+        self.assertEqual(poses["scan_view_front"], [11.25, -33.486328, 38.496094, 76.464844, -3.251953, -42.363281])
+        self.assertEqual(poses["scan_view_minus_y"], [-8.75, -33.486328, 38.496094, 76.464844, -3.251953, -42.363281])
+        self.assertEqual(poses["scan_view_plus_y"], [21.25, -33.486328, 38.496094, 76.464844, -3.251953, -42.363281])
 
     def test_real_driver_reports_serial_connection_failure_without_crashing(self):
         config = {
